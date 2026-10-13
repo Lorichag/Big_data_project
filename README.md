@@ -31,6 +31,4 @@ Si vous faites un notebook exploratoire de données, je vous demande de le faire
 2. Dépot du rapport et du code source zippé dans Teams (ouverture prochaine des accès)
 
 Date limite de rendu : Lundi 21 Décembre 2026 à 6h00m00s
-=======
-# Big_data_project
->>>>>>> 6c03459041adfb2a22d7e9e20466a3dc7c7b84bf
+
