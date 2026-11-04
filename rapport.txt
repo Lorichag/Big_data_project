@@ -1,0 +1,379 @@
+prise de note avant d ecrire le rapport
+
+NOTES TECHNIQUES — PROJET BIG DATA NYC TAXI
+
+============================================================
+EXERCICE 1 — COLLECTE ET STOCKAGE DES DONNÉES
+============================================================
+
+1. OBJECTIF
+
+L'objectif de cet exercice est de récupérer les données des taxis jaunes de New York (NYC Yellow Taxi Trip Records) depuis le site officiel de la New York City Taxi and Limousine Commission (TLC), puis de les stocker dans un Data Lake.
+
+Source officielle :
+https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page
+
+Les données sont fournies au format Parquet. Ce format est adapté au traitement Big Data grâce à son stockage en colonnes et à sa compression.
+
+2. MISE EN PLACE DU DATA LAKE
+
+Nous avons utilisé RustFS comme stockage objet compatible avec l'API S3.
+
+Les paramètres principaux sont :
+- Endpoint : http://localhost:9000
+- Bucket : nyc-raw
+- Format des données : Parquet
+
+Le bucket nyc-raw constitue notre espace de stockage des données brutes (Raw Data).
+
+3. RÉCUPÉRATION DES FICHIERS
+
+Les fichiers mensuels récupérés sont :
+- yellow_tripdata_2026-07.parquet
+- yellow_tripdata_2026-08.parquet
+- yellow_tripdata_2026-09.parquet
+
+Les fichiers des mois d'octobre et de novembre 2026 ont également été testés, mais leur téléchargement a rencontré une erreur HTTP 403.
+
+4. AUTOMATISATION AVEC SCALA
+
+Nous avons développé un programme Scala dans le dossier exo1_data_retrieval.
+
+Le programme utilise les bibliothèques AWS SDK pour communiquer avec RustFS via son API compatible S3.
+
+Le fonctionnement général est le suivant :
+1. Récupération des fichiers Parquet depuis la source officielle.
+2. Connexion au stockage RustFS.
+3. Envoi des fichiers dans le bucket nyc-raw.
+4. Vérification du stockage des fichiers dans le Data Lake.
+
+Commande d'exécution :
+
+cd exo1_data_retrieval
+sbt "runMain Main"
+
+5. RÉSULTAT
+
+Les trois fichiers mensuels ont été récupérés et stockés dans le bucket nyc-raw.
+
+Le Data Lake contient donc les données brutes qui seront utilisées dans l'exercice suivant.
+
+
+============================================================
+EXERCICE 2 — INGESTION ET TRAITEMENT DES DONNÉES
+============================================================
+
+1. OBJECTIF
+
+L'objectif de cet exercice est de lire les fichiers Parquet stockés dans RustFS, de contrôler leur qualité, puis de distribuer les données vers deux destinations :
+
+- Les données valides et les données rejetées dans le Data Lake.
+- Les données valides dans une base PostgreSQL source, qui sera utilisée pour construire le Data Warehouse dans l'exercice 3.
+
+Le traitement est réalisé avec Apache Spark et Scala.
+
+2. CONFIGURATION DE SPARK ET RUSTFS
+
+Spark utilise le connecteur Hadoop S3A pour accéder aux fichiers stockés dans RustFS.
+
+Les paramètres de connexion permettent notamment de définir :
+- L'endpoint RustFS.
+- Les identifiants d'accès.
+- Le mode d'accès compatible S3.
+- Le bucket contenant les fichiers Parquet.
+
+Les données sont lues depuis :
+
+s3a://nyc-raw/*.parquet
+
+3. BRANCHE 1 — VALIDATION ET NETTOYAGE DES DONNÉES
+
+Le premier programme Scala est situé dans :
+
+exo2_data_ingestion/src/main/scala/Main.scala
+
+Il utilise Spark pour lire les fichiers Parquet et appliquer les contrôles de qualité définis dans le traitement.
+
+Les enregistrements sont séparés en deux catégories :
+
+- VALID : enregistrements respectant les contrôles.
+- REJECTED : enregistrements ne respectant pas les contrôles.
+
+Les données sont ensuite enregistrées au format Parquet dans RustFS.
+
+Chemins de sortie :
+
+s3a://nyc-raw/cleaned/branch1/valid/
+s3a://nyc-raw/cleaned/branch1/rejected/
+
+Commande d'exécution :
+
+cd exo2_data_ingestion
+sbt -batch "runMain Main"
+
+4. RÉSULTATS DE LA BRANCHE 1
+
+Le traitement a produit les résultats suivants :
+
+Nombre initial d'enregistrements : 10 742 869
+Enregistrements valides : 10 742 865
+Enregistrements rejetés : 4
+
+Les quatre enregistrements rejetés correspondent à des dates invalides.
+
+Le traitement a duré environ 79 secondes.
+
+Les données valides sont conservées dans RustFS pour être réutilisées par les traitements suivants.
+
+5. BRANCHE 2 — INGESTION DANS POSTGRESQL
+
+Le deuxième programme Scala est situé dans :
+
+exo2_data_ingestion/src/main/scala/ImportPostgres.scala
+
+Son objectif est de charger les données valides depuis RustFS vers PostgreSQL.
+
+Il lit les fichiers Parquet produits par la branche 1 :
+
+s3a://nyc-raw/cleaned/branch1/valid/
+
+Les données sont ensuite insérées dans la base nyc_taxi_source, dans le schéma source, au sein de la table yellow_tripdata.
+
+Paramètres de connexion :
+
+URL JDBC : jdbc:postgresql://localhost:5433/nyc_taxi_source
+Base : nyc_taxi_source
+Schéma : source
+Table : yellow_tripdata
+Utilisateur : dw_admin
+
+Le mot de passe PostgreSQL est demandé au lancement et transmis temporairement par variable d'environnement. Il n'est pas écrit directement dans le code source.
+
+Commande d'exécution :
+
+cd exo2_data_ingestion
+
+read -rsp "Mot de passe PostgreSQL : " PGPASSWORD
+echo
+export PGPASSWORD
+
+sbt -batch "runMain ImportPostgres"
+
+unset PGPASSWORD
+
+6. VÉRIFICATION DU CHARGEMENT
+
+Après l'exécution, nous avons vérifié le nombre d'enregistrements dans PostgreSQL.
+
+Requête SQL :
+
+SELECT COUNT(*)
+FROM source.yellow_tripdata;
+
+Résultat :
+
+10 742 865
+
+Le nombre d'enregistrements dans PostgreSQL correspond au nombre de lignes valides produites par la branche 1.
+
+Le chargement a duré environ 81 secondes.
+
+7. ORGANISATION DU TRAITEMENT
+
+L'implémentation utilise deux programmes Spark exécutés successivement :
+
+1. Main.scala : lecture, validation et séparation des données, puis stockage des résultats dans RustFS.
+2. ImportPostgres.scala : lecture des données valides depuis RustFS et insertion dans PostgreSQL.
+
+Cette séparation permet de distinguer le contrôle qualité de l'ingestion relationnelle.
+
+
+============================================================
+EXERCICE 3 — CONCEPTION DU DATA WAREHOUSE
+============================================================
+
+1. OBJECTIF
+
+L'objectif de cet exercice est de concevoir un Data Warehouse à partir des données présentes dans la base PostgreSQL source créée à l'exercice 2.
+
+Le travail consiste à transformer les données opérationnelles en un modèle multidimensionnel adapté à l'analyse OLAP.
+
+Nous avons choisi une architecture en flocon de neige (Snowflake Schema).
+
+Ce choix permet de normaliser certaines dimensions et de limiter la redondance des informations.
+
+2. ORGANISATION DES BASES DE DONNÉES
+
+Nous avons séparé les données opérationnelles et le Data Warehouse dans deux bases PostgreSQL :
+
+- nyc_taxi_source : contient les données issues de l'exercice 2.
+- nyc_taxi_dw : contient le modèle multidimensionnel.
+
+Le Data Warehouse utilise le schéma dw.
+
+Cette séparation permet de distinguer les données sources du modèle analytique.
+
+3. MODÈLE MULTIDIMENSIONNEL
+
+Le modèle repose sur une table de faits centrale :
+
+fact_trip
+
+Cette table contient les trajets et les mesures associées, notamment :
+- La distance du trajet.
+- Le nombre de passagers.
+- La durée du trajet.
+- Les différents montants facturés.
+- Les clés étrangères vers les dimensions.
+
+Les dimensions permettent d'analyser les trajets selon plusieurs axes.
+
+Dimensions créées :
+
+- dim_borough : informations sur les boroughs de New York.
+- dim_location : informations sur les lieux de départ et d'arrivée.
+- dim_date : informations calendaires.
+- dim_time : informations temporelles à la minute.
+- dim_vendor : entreprises de taxi.
+- dim_payment_type : types de paiement.
+- dim_ratecode : catégories tarifaires.
+
+La dimension dim_location est reliée à dim_borough. Cette normalisation constitue la partie en flocon du modèle.
+
+4. CRÉATION DES TABLES — creation.sql
+
+Le script creation.sql permet de créer les différentes tables du Data Warehouse.
+
+Il définit :
+- Les clés primaires.
+- Les clés étrangères.
+- Les contraintes d'unicité.
+- Les types des colonnes.
+- Les relations entre les dimensions et la table de faits.
+
+La table fact_trip possède une clé primaire technique trip_key, générée automatiquement.
+
+Les autres tables disposent également de clés techniques utilisées pour les relations.
+
+5. INSERTION DES DIMENSIONS — insertion.sql
+
+Le script insertion.sql permet de remplir les dimensions avec les données nécessaires.
+
+Il insère notamment :
+- Les boroughs.
+- Les lieux.
+- Les dates.
+- Les heures et minutes.
+- Les fournisseurs.
+- Les types de paiement.
+- Les catégories tarifaires.
+
+Les données de localisation sont associées aux boroughs grâce à la clé étrangère borough_key.
+
+La dimension temporelle dim_time contient 1 440 valeurs, correspondant aux minutes d'une journée.
+
+La dimension dim_date couvre les dates nécessaires aux trajets chargés.
+
+6. TRANSFORMATION ET ALIMENTATION DE LA TABLE DE FAITS — transformation.sql
+
+Le script transformation.sql permet de charger les données de la base source vers la table de faits du Data Warehouse.
+
+Pour accéder à la base source depuis le Data Warehouse, nous avons utilisé l'extension PostgreSQL postgres_fdw.
+
+Cette extension permet d'interroger les tables d'une autre base PostgreSQL comme des tables étrangères.
+
+Le script effectue les opérations suivantes :
+
+1. Activation de l'extension postgres_fdw.
+2. Configuration de la connexion à la base nyc_taxi_source.
+3. Importation de la table source source.yellow_tripdata.
+4. Association des trajets avec les dimensions correspondantes.
+5. Insertion des trajets dans dw.fact_trip.
+6. Analyse de la table après chargement.
+
+Les correspondances sont réalisées à partir des dates, des heures, des fournisseurs, des types de paiement, des catégories tarifaires et des lieux.
+
+Le chargement est effectué directement en SQL, sans passer par un nouveau programme Spark.
+
+7. RÉSULTATS DU DATA WAREHOUSE
+
+Après exécution des scripts, nous avons obtenu les résultats suivants :
+
+dim_borough : 8 lignes
+dim_location : 266 lignes
+dim_date : 6 491 lignes
+dim_time : 1 440 lignes
+dim_vendor : 4 lignes
+dim_payment_type : 7 lignes
+dim_ratecode : 7 lignes
+fact_trip : 10 742 865 lignes
+
+La table de faits contient donc 10 742 865 trajets.
+
+8. VÉRIFICATIONS EFFECTUÉES
+
+Plusieurs contrôles ont été réalisés pour vérifier la cohérence du Data Warehouse.
+
+Vérification du nombre de trajets :
+
+Le nombre de lignes dans fact_trip est égal au nombre d'enregistrements valides présents dans la base source.
+
+Vérification de l'unicité de la clé primaire :
+
+Le nombre total de trajets est égal au nombre de clés trip_key distinctes. Aucun doublon n'a été détecté.
+
+Vérification des relations :
+
+Les clés étrangères des tables ont été contrôlées.
+
+Les 10 742 865 trajets possèdent notamment :
+- Une date de départ correspondante.
+- Une date d'arrivée correspondante.
+- Un fournisseur correspondant.
+- Une localisation de départ correspondante.
+- Une localisation d'arrivée correspondante.
+
+Les clés étrangères des fournisseurs, des types de paiement et des catégories tarifaires ne présentent pas de valeurs NULL.
+
+9. DIFFICULTÉS RENCONTRÉES ET CORRECTIONS
+
+Pendant la construction du Data Warehouse, plusieurs problèmes ont été identifiés et corrigés.
+
+Dates absentes dans la dimension temporelle :
+
+Lors du premier chargement, certaines dates présentes dans les trajets n'existaient pas dans dim_date.
+
+La dimension a donc été complétée pour couvrir toutes les dates comprises entre la date minimale de départ et la date maximale d'arrivée.
+
+Convention du jour de la semaine :
+
+Une erreur de contrainte est apparue lors de l'insertion des dates.
+
+La fonction EXTRACT(DOW) utilise une numérotation allant de 0 à 6, alors que la contrainte de la table attend une numérotation de 1 à 7.
+
+Nous avons corrigé le calcul en utilisant EXTRACT(ISODOW).
+
+Chargement de la table de faits :
+
+Après correction des dimensions et des correspondances, le script transformation.sql a été exécuté avec succès.
+
+10. CONCLUSION DE L'EXERCICE 3
+
+Le Data Warehouse est alimenté et les contrôles de cohérence sont concluants.
+
+Le modèle en flocon de neige permet d'organiser les données autour d'une table de faits centrale et de dimensions normalisées.
+
+La séparation entre la base source et le Data Warehouse permet de conserver les données opérationnelles tout en disposant d'une structure adaptée aux futures analyses OLAP.
+
+
+============================================================
+BILAN DES EXERCICES 1 À 3
+============================================================
+
+Les trois premiers exercices permettent de mettre en place une chaîne de traitement Big Data complète :
+
+1. Exercice 1 : récupération des données officielles NYC Taxi et stockage dans RustFS.
+2. Exercice 2 : traitement avec Spark, validation des données, stockage des résultats dans RustFS et ingestion dans PostgreSQL.
+3. Exercice 3 : conception et alimentation d'un Data Warehouse PostgreSQL avec un modèle en flocon de neige.
+
+À la fin de ces trois exercices, les données sont disponibles dans un Data Lake et dans un Data Warehouse relationnel, ce qui permet de préparer les exercices suivants consacrés à l'analyse et à l'exploitation des données.

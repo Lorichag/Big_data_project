@@ -1,6 +1,6 @@
-
 import org.apache.spark.sql.{DataFrame, SparkSession}
 import org.apache.spark.sql.functions._
+import org.apache.spark.storage.StorageLevel
 
 object Main {
 
@@ -22,9 +22,12 @@ object Main {
 
     spark.sparkContext.setLogLevel("WARN")
 
+    var cachedChecked: DataFrame = null
+
     try {
 
       // 1. Lecture des données brutes depuis RustFS
+
       val inputPath = "s3a://nyc-raw/*.parquet"
 
       val outputValid =
@@ -37,18 +40,43 @@ object Main {
 
       val raw = spark.read.parquet(inputPath)
 
-      val initialCount = raw.count()
-
-      println(s"Nombre de lignes initiales : $initialCount")
       println(s"Nombre de colonnes : ${raw.columns.length}")
+
+      // Vérification des colonnes indispensables
+
+      val requiredColumns = Seq(
+        "VendorID",
+        "payment_type",
+        "RatecodeID",
+        "store_and_fwd_flag",
+        "tpep_pickup_datetime",
+        "tpep_dropoff_datetime",
+        "trip_distance",
+        "PULocationID",
+        "DOLocationID",
+        "fare_amount",
+        "total_amount",
+        "passenger_count"
+      )
+
+      val missingColumns =
+        requiredColumns.filterNot(raw.columns.contains)
+
+      if (missingColumns.nonEmpty) {
+        throw new IllegalArgumentException(
+          "Colonnes manquantes : " + missingColumns.mkString(", ")
+        )
+      }
 
       // 2. Définition des règles de validation
 
       val validVendor =
-        col("VendorID").isin(1, 2, 6, 7)
+        col("VendorID").isNotNull &&
+            col("VendorID").isin(1, 2, 6, 7)
 
       val validPayment =
-        col("payment_type").isin(0, 1, 2, 3, 4, 5, 6)
+        col("payment_type").isNotNull &&
+            col("payment_type").isin(0, 1, 2, 3, 4, 5, 6)
 
       val validRatecode =
         col("RatecodeID").isNull ||
@@ -68,16 +96,11 @@ object Main {
         col("trip_distance").isNotNull &&
             col("trip_distance") >= 0
 
-      // 3. Contrôle du périmètre temporel
-      // Données attendues : septembre à novembre 2025.
+      val validLocations =
+        col("PULocationID").isNotNull &&
+            col("DOLocationID").isNotNull
 
-      val expectedPeriod =
-        col("tpep_pickup_datetime") >=
-            lit("2025-09-01").cast("timestamp") &&
-            col("tpep_pickup_datetime") <
-                lit("2025-12-01").cast("timestamp")
-
-      // 4. Construction des motifs de rejet
+      // 3. Construction des motifs de rejet
 
       val checked = raw.withColumn(
         "_validation_errors",
@@ -89,18 +112,21 @@ object Main {
           when(!validStoreFlag, lit("store_and_fwd_flag invalide")),
           when(!validDates, lit("Dates invalides")),
           when(!validDistance, lit("Distance invalide")),
-          when(!expectedPeriod, lit("Hors periode attendue"))
+          when(!validLocations, lit("Localisation manquante"))
         )
-      )
+      ).persist(StorageLevel.MEMORY_AND_DISK)
 
-      // 5. Séparation des données valides et rejetées
+      cachedChecked = checked
 
-      val valid = checked
-          .filter(col("_validation_errors") === "")
+      // 4. Séparation des données valides et rejetées
 
-      val rejected = checked
-          .filter(col("_validation_errors") =!= "")
+      val valid =
+        checked.filter(col("_validation_errors") === "")
 
+      val rejected =
+        checked.filter(col("_validation_errors") =!= "")
+
+      val initialCount = checked.count()
       val validCount = valid.count()
       val rejectedCount = rejected.count()
 
@@ -110,12 +136,13 @@ object Main {
       println(s"Lignes valides : $validCount")
       println(s"Lignes rejetées : $rejectedCount")
 
-      println(
-        f"Taux de conservation : ${validCount.toDouble / initialCount * 100}%.2f%%"
-      )
+      val conservationRate =
+        if (initialCount == 0) 0.0
+        else validCount.toDouble / initialCount * 100
 
-      // 6. Anomalies conservées dans les données valides
-      // Elles ne sont pas des motifs de rejet contractuels.
+      println(f"Taux de conservation : $conservationRate%.2f%%")
+
+      // 5. Analyse des anomalies conservées
 
       val duration =
         unix_timestamp(col("tpep_dropoff_datetime")) -
@@ -145,7 +172,7 @@ object Main {
         ).alias("passagers_manquants")
       ).show(false)
 
-      // 7. Écriture dans RustFS
+      // 6. Écriture des résultats dans RustFS
 
       println("\n========== ECRITURE DANS RUSTFS ==========\n")
 
@@ -160,8 +187,10 @@ object Main {
           .mode("overwrite")
           .parquet(outputRejected)
 
-      println("Données valides écrites dans : " + outputValid)
-      println("Données rejetées écrites dans : " + outputRejected)
+      println("Données valides : " + outputValid)
+      println("Données rejetées : " + outputRejected)
+
+      // 7. Motifs de rejet
 
       println("\n========== MOTIFS DE REJET ==========\n")
 
@@ -171,19 +200,36 @@ object Main {
           .orderBy(desc("count"))
           .show(false)
 
-      // 8. Vérification de la lecture des fichiers produits
+      // 8. Vérification des fichiers produits
 
       println("\n========== VERIFICATION FINALE ==========\n")
 
       val savedValid = spark.read.parquet(outputValid)
       val savedRejected = spark.read.parquet(outputRejected)
 
-      println(s"Lignes relues (valides) : ${savedValid.count()}")
-      println(s"Lignes relues (rejetées) : ${savedRejected.count()}")
+      val finalValidCount = savedValid.count()
+      val finalRejectedCount = savedRejected.count()
 
-      println("\nBranche 1 terminée.")
+      println(s"Lignes relues (valides) : $finalValidCount")
+      println(s"Lignes relues (rejetées) : $finalRejectedCount")
+
+      if (
+        finalValidCount != validCount ||
+            finalRejectedCount != rejectedCount
+      ) {
+        throw new RuntimeException(
+          "Les comptages après écriture ne correspondent pas."
+        )
+      }
+
+      println("\nBranche 1 terminée avec succès.")
 
     } finally {
+
+      if (cachedChecked != null) {
+        cachedChecked.unpersist()
+      }
+
       spark.stop()
     }
   }
