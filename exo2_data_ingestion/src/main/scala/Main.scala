@@ -28,7 +28,7 @@ object Main {
 
       // 1. Lecture des données brutes depuis RustFS
 
-      val inputPath = "s3a://nyc-raw/*.parquet"
+      val inputPath = "s3a://nyc-raw/"
 
       val outputValid =
         "s3a://nyc-raw/cleaned/branch1/valid/"
@@ -38,7 +38,9 @@ object Main {
 
       println("\n========== LECTURE DES DONNEES ==========\n")
 
-      val raw = spark.read.parquet(inputPath)
+      val raw = spark.read
+        .format("parquet")
+        .load(inputPath)
 
       println(s"Nombre de colonnes : ${raw.columns.length}")
 
