@@ -11,5 +11,6 @@ libraryDependencies ++= Seq(
     "org.apache.spark" %% "spark-core" % "4.2.0",
     "org.apache.spark" %% "spark-sql" % "4.2.0",
     "org.apache.spark" %% "spark-hadoop-cloud" % "4.2.0",
-    "org.postgresql" % "postgresql" % "42.7.8"
+    "org.postgresql" % "postgresql" % "42.7.8",
+    "org.slf4j" % "slf4j-simple" % "1.7.36"
 )
