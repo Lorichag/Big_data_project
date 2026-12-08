@@ -1,0 +1,4 @@
+Nom	                  Type	                    Rôle
+nyc-raw	              Bucket RustFS	            Stockage des fichiers Parquet bruts et nettoyés
+nyc_taxi_source	      Base PostgreSQL	        Stockage des données sources importées à l'exercice 2
+nyc_taxi_dw	          Base PostgreSQL	        Entrepôt de données utilisé à l'exercice 3

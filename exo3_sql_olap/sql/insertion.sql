@@ -75,7 +75,7 @@ DO UPDATE SET ratecode_name = EXCLUDED.ratecode_name;
 
 -- ------------------------------------------------------------
 -- 6. DIMENSION DATE
--- Conservation des dates existantes et ajout de 2026.
+-- Couverture des dates source : 2009 a 2026.
 -- ------------------------------------------------------------
 
 INSERT INTO dw.dim_date (
@@ -102,8 +102,8 @@ SELECT
     TO_CHAR(d, 'FMDay'),
     EXTRACT(ISODOW FROM d) IN (6, 7)
 FROM GENERATE_SERIES(
-    DATE '2026-07-01',
-    DATE '2026-09-30',
+    DATE '2009-01-01',
+    DATE '2026-11-06',
     INTERVAL '1 day'
 ) AS dates(d)
 ON CONFLICT (date_key) DO NOTHING;

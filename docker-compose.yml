@@ -7,12 +7,12 @@ services:
       - "9000:9000"
       - "9001:9001"
     environment:
-      - RUSTFS_ADDRESS=0.0.0.0:9000
-      - RUSTFS_CONSOLE_ADDRESS=0.0.0.0:9001
-      - RUSTFS_CONSOLE_ENABLE=true
-      - RUSTFS_ACCESS_KEY=rustfsadmin
-      - RUSTFS_SECRET_KEY=rustfsadmin
-      - RUSTFS_VOLUMES=/data
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ADDRESS: "0.0.0.0:9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: "rustfsadmin"
+      RUSTFS_SECRET_KEY: "rustfsadmin"
+      RUSTFS_VOLUMES: "/data"
     volumes:
       - rustfs-data:/data
     networks:
@@ -26,7 +26,7 @@ services:
       - "8080:8080"
       - "7077:7077"
     environment:
-      - SPARK_NO_DAEMONIZE=true
+      SPARK_NO_DAEMONIZE: "true"
     entrypoint: ["/opt/spark/bin/spark-class"]
     command: ["org.apache.spark.deploy.master.Master"]
     networks:
@@ -41,9 +41,9 @@ services:
     ports:
       - "8081:8081"
     environment:
-      - SPARK_NO_DAEMONIZE=true
-      - SPARK_WORKER_CORES=2
-      - SPARK_WORKER_MEMORY=2g
+      SPARK_NO_DAEMONIZE: "true"
+      SPARK_WORKER_CORES: "2"
+      SPARK_WORKER_MEMORY: "2g"
     entrypoint: ["/opt/spark/bin/spark-class"]
     command: ["org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077"]
     networks:
@@ -58,27 +58,31 @@ services:
     ports:
       - "8082:8081"
     environment:
-      - SPARK_NO_DAEMONIZE=true
-      - SPARK_WORKER_CORES=2
-      - SPARK_WORKER_MEMORY=2g
+      SPARK_NO_DAEMONIZE: "true"
+      SPARK_WORKER_CORES: "2"
+      SPARK_WORKER_MEMORY: "2g"
     entrypoint: ["/opt/spark/bin/spark-class"]
     command: ["org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077"]
     networks:
       - spark-net
 
   postgres-db:
-    image: postgres:15
+    image: postgres:16
     container_name: postgres-db
     hostname: postgres-db
     ports:
-      - "5432:5432"
+      - "5433:5432"
     environment:
-      - POSTGRES_USER=admin
-      - POSTGRES_PASSWORD=admin
-      - POSTGRES_MULTIPLE_DATABASES=nyc_raw,nyc_warehouse
+      POSTGRES_USER: "dw_admin"
+      POSTGRES_PASSWORD: "dw_admin"
+      POSTGRES_DB: "postgres"
     volumes:
       - pg-data:/var/lib/postgresql/data
-      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dw_admin -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     networks:
       - spark-net
 
