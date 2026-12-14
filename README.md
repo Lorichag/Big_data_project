@@ -255,7 +255,18 @@ Les contrôles effectués confirment :
 
 ## Exercice 4 — Dashboard
 
-À compléter.
+### Pre-requis
+
+uv
+et avec uv ajouter les librairies python suivantes :
+- streamlit
+- plotly
+- sqlalchemy
+- pandas
+
+### Execution
+
+uv run streamlit run src/exo4_dashboard/dashboard.py
 
 ## Exercice 5 — Machine Learning Prediction Service
 
