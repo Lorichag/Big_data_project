@@ -3,6 +3,25 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 from sqlalchemy import create_engine, text
+import plotly.io as pio
+
+pio.templates.default = "plotly_dark"
+
+
+# THEME GRAPHIQUES
+
+COLORS = [
+    "#80C8FF",
+    "#0875CC",
+    "#00BFA6",
+    "#42A5F5",
+    "#A5D6A7",
+    "#9575CD",
+    "#FFCA80",
+    "#4DD0E1"
+]
+
+TEMPLATE = "plotly_dark"
 
 st.set_page_config(page_title="NYC Taxi", layout="wide")
 
@@ -50,7 +69,7 @@ par_quartier = query("""
 
 st.plotly_chart(
     px.pie(par_quartier, names="quartier", values="trajets",
-           title="Nombre de trajets par quartiers"),
+           title="Nombre de trajets par quartiers", color_discrete_sequence=COLORS),
     use_container_width=True,
 )
 
@@ -70,11 +89,12 @@ matrice = flux.pivot(index="depart", columns="arrivee", values="trajets").fillna
 part = (matrice.div(matrice.sum(axis=1), axis=0) * 100).round(1)
 
 st.plotly_chart(
-    px.imshow(part, text_auto=True, color_continuous_scale="Blues",
+    px.imshow(part, text_auto=True, color_continuous_scale="Viridis",
               labels={"x": "Quartier d'arrivée", "y": "Quartier de départ",
                       "color": "% des départs"},
               title="Où vont les trajets selon leur quartiers de départ (%)"),
     use_container_width=True,
+    theme="streamlit",
 )
 
 # % de pourboire par quartier
@@ -95,6 +115,7 @@ st.plotly_chart(
     px.bar(pourboire, x="taux_pourboire", y="zone", color="borough", orientation="h",
            title="Zones au taux de pourboire le plus élevé (paiement par carte, %)"),
     use_container_width=True,
+    theme="streamlit",
 )
 
 st.header("Analyse temporelle")
@@ -108,7 +129,8 @@ par_heure = query("""
 """)
 st.plotly_chart(px.bar(par_heure, x="heure", y="trajets",
                        title="Trajets par heure de prise en charge"),
-                use_container_width=True)
+                use_container_width=True,
+                theme="streamlit")
 
 st.subheader("Durée des trajets")
 
@@ -154,7 +176,7 @@ fig = px.line(agg, x="debut", y="trajets", markers=True,
               labels={"debut": "Durée du trajet (début d'intervalle, min)",
                       "trajets": "Nombre de trajets"},
               title=f"Trajets par durée (intervalles de {largeur} min)")
-st.plotly_chart(fig, use_container_width=True)
+st.plotly_chart(fig, use_container_width=True,theme="streamlit")
 
 # Transparence sur ce qui est exclu
 affiches = int(d.trajets.sum())
@@ -178,6 +200,7 @@ st.plotly_chart(
             labels={"date": "Date", "trajets": "Nombre de trajets"},
             title="Trajets par jour de prise en charge"),
     use_container_width=True,
+    theme="streamlit",
 )
 
 st.caption(f"Du {par_jour.date.min()} au {par_jour.date.max()} : "
@@ -194,8 +217,9 @@ par_paiement = query("""
     GROUP BY p.payment_label ORDER BY trajets DESC
 """)
 st.plotly_chart(px.pie(par_paiement, names="paiement", values="trajets",
-                       title="Répartition par mode de paiement"),
-                use_container_width=True)
+                       title="Répartition par mode de paiement", color_discrete_sequence=COLORS),
+                use_container_width=True,
+                theme="streamlit",)
 
 
 
@@ -220,7 +244,7 @@ fig = px.bar(comp.sort_values("montant"), x="montant", y="composante", orientati
              text="part", labels={"montant": "Montant total ($)", "composante": ""},
              title="Composition du chiffre d'affaires")
 fig.update_traces(texttemplate="%{text} %", textposition="outside")
-st.plotly_chart(fig, use_container_width=True)
+st.plotly_chart(fig, use_container_width=True,theme="streamlit",)
 
 
 # Repartition des differents type de paiements
@@ -239,12 +263,12 @@ paiement["part_trajets"] = (100 * paiement.trajets / paiement.trajets.sum()).rou
 
 col_a, col_b = st.columns(2)
 col_a.plotly_chart(px.pie(paiement, names="paiement", values="trajets",
-                          title="Répartition des trajets par mode de paiement"),
-                   use_container_width=True)
+                          title="Répartition des trajets par mode de paiement", color_discrete_sequence=COLORS),
+                   use_container_width=True,theme="streamlit")
 col_b.plotly_chart(px.bar(paiement, x="paiement", y="montant_median",
                           labels={"montant_median": "Montant médian ($)", "paiement": ""},
                           title="Montant médian par mode de paiement"),
-                   use_container_width=True)
+                   use_container_width=True,theme="streamlit")
 
 # Repartition du % de pourboire
 
@@ -276,4 +300,5 @@ st.plotly_chart(
            labels={"tranche": "Pourboire / tarif de base", "part": "% des trajets"},
            title="Répartition des pourboires (paiements par carte)"),
     use_container_width=True,
+    theme="streamlit",
 )
