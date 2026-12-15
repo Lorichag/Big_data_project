@@ -19,10 +19,11 @@ OPTIONS (
     dbname 'nyc_taxi_source'
 );
 
-CREATE USER MAPPING IF NOT EXISTS FOR dw_admin
+CREATE USER MAPPING IF NOT EXISTS FOR admin
 SERVER source_server
 OPTIONS (
-    user 'dw_admin'
+    user 'admin',
+    password 'admin'
 );
 
 -- Import de la table source

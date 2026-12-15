@@ -17,7 +17,7 @@ Le projet est organisé en cinq exercices indépendants et complémentaires.
 Avant de commencer, installer ou disposer des éléments suivants :
 
 - Docker et Docker Compose
-- Java
+- Java version 21
 - Scala et SBT
 - Apache Spark (géré par les dépendances du projet)
 - PostgreSQL (via Docker Compose)
@@ -57,10 +57,27 @@ Depuis la racine du projet :
 
 ```bash
 sudo docker compose up -d
+```
+Création du bucket pour pouvoir enregistrer les données dedans :
+En ligne de commande :
+```bash
+export AWS_ACCESS_KEY_ID=rustfsadmin
+export AWS_SECRET_ACCESS_KEY=rustfsadmin
+aws s3api create-bucket --bucket nyc-raw \
+  --endpoint-url http://localhost:9000 --region us-east-1
+aws s3 ls --endpoint-url http://localhost:9000
+```
+Ou en passant par le navigateur :
+- http://localhost:9001
+ID : rustfsadmin
+MDP : rustfsadmin
+Et puis création d'un bucket avec le nom nyc-raw
 
+```bash
 cd exo1_data_retrieval
 sbt "runMain Main"
 ```
+
 
 ### Stockage
 
@@ -94,7 +111,8 @@ Les résultats sont stockés au format Parquet dans RustFS.
 Depuis la racine du projet :
 
 ```bash
-cd exo2_data_ingestion
+cd .. (retour a la racine)
+cd exo2 ....
 sbt -batch "runMain Main"
 ```
 
@@ -117,16 +135,8 @@ Le programme utilise Scala, Spark et JDBC pour effectuer l'insertion.
 Depuis le dossier `exo2_data_ingestion` :
 
 ```bash
-read -rsp "Mot de passe PostgreSQL : " PGPASSWORD
-echo
-export PGPASSWORD
-
-sbt -batch "runMain ImportPostgres"
-
-unset PGPASSWORD
+PGPASSWORD=admin sbt "runMain ImportPostgres"
 ```
-
-Le mot de passe est demandé à l'exécution et n'est pas stocké dans le code source.
 
 #### Destination
 
@@ -197,25 +207,31 @@ Les commandes suivantes sont à lancer depuis la racine du projet, après démar
 **1. Création des tables**
 
 ```bash
-sudo docker compose exec -T postgres-dw \
-  psql -X -v ON_ERROR_STOP=1 -U dw_admin -d nyc_taxi_dw \
-  < exo3_sql_olap/sql/creation.sql
+docker exec -i postgres-db psql -U admin -d nyc_taxi_dw < exo3_sql_olap/sql/creation.sql
+```
+
+Ajout du nom des quartiers dans la database :
+```
+docker cp taxi_zone_lookup.csv postgres-db:/tmp/zones.csv
+docker exec -i postgres-db psql -U admin -d nyc_taxi_dw <<'EOF'
+CREATE TEMP TABLE zones_tmp (locationid int, borough text, zone text, service_zone text);
+COPY zones_tmp FROM '/tmp/zones.csv' WITH (FORMAT csv, HEADER true);
+INSERT INTO dw.dim_location (location_key, source_location_id, zone_name, borough, service_zone)
+SELECT locationid, locationid, zone, borough, service_zone FROM zones_tmp
+ON CONFLICT (source_location_id) DO NOTHING;
+EOF
 ```
 
 **2. Insertion des données de référence**
 
 ```bash
-sudo docker compose exec -T postgres-dw \
-  psql -X -v ON_ERROR_STOP=1 -U dw_admin -d nyc_taxi_dw \
-  < exo3_sql_olap/sql/insertion.sql
+docker exec -i postgres-db psql -U admin -d nyc_taxi_dw < exo3_sql_olap/sql/insertion.sql
 ```
 
 **3. Transformation et chargement des données**
 
 ```bash
-sudo docker compose exec -T postgres-dw \
-  psql -X -v ON_ERROR_STOP=1 -U dw_admin -d nyc_taxi_dw \
-  < exo3_sql_olap/sql/transformation.sql
+docker exec -i postgres-db psql -U admin -d nyc_taxi_dw -c "SELECT count(*) FROM dw.fact_trip;"
 ```
 
 ### Résultats obtenus
@@ -239,7 +255,18 @@ Les contrôles effectués confirment :
 
 ## Exercice 4 — Dashboard
 
-À compléter.
+### Pre-requis
+
+uv
+et avec uv ajouter les librairies python suivantes :
+- streamlit
+- plotly
+- sqlalchemy
+- pandas
+
+### Execution
+
+uv run streamlit run src/exo4_dashboard/dashboard.py
 
 ## Exercice 5 — Machine Learning Prediction Service
 

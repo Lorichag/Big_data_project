@@ -65,10 +65,10 @@ object ImportPostgres {
                 .format("jdbc")
                 .option(
                     "url",
-                    "jdbc:postgresql://localhost:5433/nyc_taxi_source"
+                    "jdbc:postgresql://localhost:5432/nyc_taxi_source"
                 )
                 .option("dbtable", "source.yellow_tripdata")
-                .option("user", "dw_admin")
+                .option("user", "admin")
                 .option("password", password)
                 .option("driver", "org.postgresql.Driver")
                 .option("batchsize", "5000")

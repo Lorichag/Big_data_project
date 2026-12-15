@@ -6,5 +6,7 @@ lazy val root = (project in file("."))
     .settings(
         name := "ex01_data_retrieval",
         libraryDependencies +=
-            "software.amazon.awssdk" % "s3" % "2.31.54"
+            "software.amazon.awssdk" % "s3" % "2.31.54",
+        libraryDependencies +=
+            "org.slf4j" % "slf4j-simple" % "1.7.36"
     )
