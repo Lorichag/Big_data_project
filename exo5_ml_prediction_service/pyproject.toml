@@ -1,0 +1,23 @@
+[project]
+name = "exo5-ml-prediction-service"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Nathan Le Nestour", email = "le_nestn@outlook.fr" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "boto3>=1.45.2",
+    "pandas>=3.1.2",
+    "pyarrow>=26.0.1",
+    "s3fs>=0.4.2",
+    "scikit-learn>=1.10.0",
+]
+
+[project.scripts]
+exo5-ml-prediction-service = "exo5_ml_prediction_service:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
