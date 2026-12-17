@@ -5,7 +5,7 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
-NUMERIC_FEATURES = ["trip_distance", "trip_duratuon_min", "passenger_count" ]
+NUMERIC_FEATURES = ["trip_distance", "trip_duration_min", "passenger_count" ]
 CATEGORICAL_FEATURES = ["pickup_time_range",
                         "pickup_day",
                         "RatecodeID",
@@ -35,7 +35,7 @@ def build_features(df: pd.DataFrame):
         include_lowest=True,
     ).astype(str)
 
-    data["pickup_dayofweek"] = pickup.dt.dayofweek.astype(str)
+    data["pickup_day"] = pickup.dt.dayofweek.astype(str)
 
     data["passenger_count"] = data["passenger_count"].fillna(1)
     data["RatecodeID"] = data["RatecodeID"].fillna(-1).astype(int).astype(str)
@@ -44,8 +44,8 @@ def build_features(df: pd.DataFrame):
 
     return data[NUMERIC_FEATURES + CATEGORICAL_FEATURES]
 
-def create_baseline_pipeline(alpha: float = 1.0) -> Pipeline:
-    preprocessor = ColumnTransformer(
+def create_preprocessor() -> Pipeline:
+    encoder = ColumnTransformer(
         transformers=[
             ("num", StandardScaler(), NUMERIC_FEATURES),
             (
@@ -54,13 +54,12 @@ def create_baseline_pipeline(alpha: float = 1.0) -> Pipeline:
                 CATEGORICAL_FEATURES,
             ),
         ],
-        remainder="drop",  # Ignore automatiquement toutes les colonnes non listées
+        remainder="drop",
     )
 
     return Pipeline(
         steps=[
             ("feature_engineering", FunctionTransformer(build_features, validate=False)),
-            ("preprocessor", preprocessor),
-            ("regressor", Ridge(alpha=alpha)),
+            ("encoder", encoder),
         ]
     )

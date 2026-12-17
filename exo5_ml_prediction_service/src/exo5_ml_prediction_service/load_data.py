@@ -24,7 +24,6 @@ def load_parquet_file_rustfs(bucket_name: str, file_name: str):
 
 
 if __name__ == "__main__":
-    # Exemple d'utilisation avec le fichier NYC Taxi
     BUCKET = "nyc-raw"
     FILE_KEY = "yellow_tripdata_2026-10.parquet"
 
