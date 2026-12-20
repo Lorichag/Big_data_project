@@ -20,6 +20,7 @@ Avant de commencer, installer ou disposer des éléments suivants :
 - Java version 21
 - Scala et SBT
 - Apache Spark (géré par les dépendances du projet)
+- uv
 - PostgreSQL (via Docker Compose)
 
 Les services Docker doivent être démarrés depuis la racine du projet.
@@ -266,6 +267,7 @@ et avec uv ajouter les librairies python suivantes :
 
 ### Execution
 
+uv sync
 uv run streamlit run src/exo4_dashboard/dashboard.py
 
 ## Exercice 5 — Machine Learning Prediction Service
@@ -285,6 +287,7 @@ uv
 
 ### Exécution
 
+uv sync
 uv run python src/exo5_ml_prediction_service/main.py
 
 Le modèle aux meilleures performances ainsi que le preprocessor sont sauvegardés dans le dossier `models`
