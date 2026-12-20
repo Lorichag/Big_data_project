@@ -1,11 +1,9 @@
-import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
-from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
-NUMERIC_FEATURES = ["trip_distance", "trip_duration_min", "passenger_count" ]
+NUMERIC_FEATURES = ["trip_distance", "trip_duration_min", "passenger_count"]
 CATEGORICAL_FEATURES = ["pickup_time_range",
                         "pickup_day",
                         "RatecodeID",
@@ -17,7 +15,18 @@ TARGET_COL = "fare_amount"
 TIME_NUMBERS = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24]
 TIME_LABELS = [f"{h:02d}h-{h+2:02d}h" for h in range(0, 24, 2)]
 
+
 def build_features(df: pd.DataFrame):
+    """
+
+    Parameters
+    ----------
+    df: pd.DataFrame : DataFrame contenant les données de trajets de taxi
+
+    Returns
+    -------
+
+    """
     data = df.copy()
 
     if "trip_duration_min" not in data.columns:
@@ -45,6 +54,8 @@ def build_features(df: pd.DataFrame):
     return data[NUMERIC_FEATURES + CATEGORICAL_FEATURES]
 
 def create_preprocessor() -> Pipeline:
+    """ 
+    """
     encoder = ColumnTransformer(
         transformers=[
             ("num", StandardScaler(), NUMERIC_FEATURES),
@@ -59,7 +70,8 @@ def create_preprocessor() -> Pipeline:
 
     return Pipeline(
         steps=[
-            ("feature_engineering", FunctionTransformer(build_features, validate=False)),
+            ("feature_engineering", 
+            FunctionTransformer(build_features, validate=False)),
             ("encoder", encoder),
         ]
     )

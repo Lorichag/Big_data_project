@@ -11,16 +11,38 @@ REQUIRED_COLUMNS = [
 TRAINING_COLUMNS = REQUIRED_COLUMNS + ["fare_amount", "tpep_dropoff_datetime"]
 
 def check_required_columns(df: pd.DataFrame, required_columns: list[str] = REQUIRED_COLUMNS):
+    """
+
+    Parameters
+    ----------
+    df: pd.DataFrame :
+        
+    required_columns: list[str] :
+         (Default value = REQUIRED_COLUMNS)
+
+    Returns
+    -------
+
+    """
     missing_cols = set(required_columns) - set(df.columns)
     if missing_cols:
         raise ValueError(f"Missing required columns: {missing_cols}")
 
 def check_training_data(df: pd.DataFrame):
+    """
+
+    Parameters
+    ----------
+    df: pd.DataFrame :
+        
+
+    Returns
+    -------
+
+    """
     check_required_columns(df)
     if df.empty:
         raise ValueError("Dataframe is empty")
-    if df.isnull().any().any():
-        raise ValueError("Dataframe contains null values")
 
     check_required_columns(df, TRAINING_COLUMNS)
 
@@ -52,6 +74,17 @@ def check_training_data(df: pd.DataFrame):
     return cleaned_data
 
 def check_prediction_data(df: pd.DataFrame):
+    """
+
+    Parameters
+    ----------
+    df: pd.DataFrame :
+        
+
+    Returns
+    -------
+
+    """
     check_required_columns(df)
     if df.empty:
         raise ValueError("Dataframe is empty")
